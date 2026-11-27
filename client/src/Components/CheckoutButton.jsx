@@ -3,6 +3,19 @@ import { loadCloverSDK, createCloverInstance } from '../cloverClient';
 
 const BACKEND_URL = import.meta.env.VITE_API_BASE_URL || "/api";
 
+// Keep this calculation consistent with Cart.jsx.
+// Complimentary/free items are $0. Multi-price menu items currently use
+// the first listed price until item variants are implemented.
+const getItemUnitPrice = (price) => {
+  if (typeof price === 'number' && Number.isFinite(price)) return price;
+
+  const priceText = String(price ?? '').trim();
+  if (!priceText || /complimentary|^free$/i.test(priceText)) return 0;
+
+  const match = priceText.replace(/,/g, '').match(/\d+(?:\.\d{1,2})?/);
+  return match ? Number(match[0]) : 0;
+};
+
 const CheckoutButton = ({ cartItems, disabled = false, onCheckoutStart, onCheckoutComplete }) => {
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -11,17 +24,18 @@ const CheckoutButton = ({ cartItems, disabled = false, onCheckoutStart, onChecko
   const [cardReady, setCardReady] = useState(false);
   const [email, setEmail] = useState("");
   const [customerName, setCustomerName] = useState('');
-const [phone, setPhone] = useState('');
-const [address, setAddress] = useState('');
-const [orderType, setOrderType] = useState('pickup');
-const [notes, setNotes] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [orderType, setOrderType] = useState('pickup');
+  const [notes, setNotes] = useState('');
   const [paymentSuccess, setPaymentSuccess] = useState(null);
   const mountedRef = useRef(true);
 
   const cartTotal = cartItems
     ? cartItems.reduce((sum, item) => {
-        const price = parseFloat(item.price.replace('$', ''));
-        return sum + price * item.quantity;
+        const price = getItemUnitPrice(item.price);
+        const quantity = Number(item.quantity) || 0;
+        return sum + price * quantity;
       }, 0).toFixed(2)
     : '0.00';
 
@@ -105,21 +119,35 @@ const [notes, setNotes] = useState('');
         throw new Error('Failed to tokenize card. Please try again.');
       }
 
+      // Send the complete itemized cart to the backend as well as the payment
+      // amount. The current charge endpoint may ignore cartItems until its
+      // separate POS-order integration is implemented.
+      const itemsForBackend = cartItems.map((item) => ({
+        title: item.title,
+        cloverItemId: item.cloverItemId || null,
+        quantity: Number(item.quantity) || 1,
+        price: getItemUnitPrice(item.price),
+        displayPrice: item.price,
+        ingredients: item.ingredients || '',
+      }));
+
       const response = await fetch(`${BACKEND_URL}/create-charge`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           token: result.token,
-          amount: parseFloat(cartTotal),
+          amount: Number(cartTotal),
           description: `PF Grill Order - ${cartItems.length} item(s)`,
           email: email || undefined,
-      customerName,
-phone,
-address,
-orderType,
-notes,
-      }),
+          customerName,
+          phone,
+          address,
+          orderType,
+          notes,
+          cartItems: itemsForBackend,
+        }),
       });
+
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.error || 'Payment failed. Please try again.');
@@ -176,7 +204,7 @@ notes,
               {cartItems.map((item) => (
                 <div key={item.title} className="order-item">
                   <span>{item.title} x{item.quantity}</span>
-                  <span>${(parseFloat(item.price.replace('$', '')) * item.quantity).toFixed(2)}</span>
+                  <span>${(getItemUnitPrice(item.price) * (Number(item.quantity) || 0)).toFixed(2)}</span>
                 </div>
               ))}
               <div className="order-total">
@@ -196,59 +224,60 @@ notes,
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
+
               <div className="mb-3">
-  <label className="form-label">Customer Name</label>
-  <input
-    type="text"
-    className="form-control"
-    value={customerName}
-    onChange={(e) => setCustomerName(e.target.value)}
-    required
-  />
-</div>
+                <label className="form-label">Customer Name</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  required
+                />
+              </div>
 
-<div className="mb-3">
-  <label className="form-label">Phone Number</label>
-  <input
-    type="tel"
-    className="form-control"
-    value={phone}
-    onChange={(e) => setPhone(e.target.value)}
-    required
-  />
-</div>
+              <div className="mb-3">
+                <label className="form-label">Phone Number</label>
+                <input
+                  type="tel"
+                  className="form-control"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  required
+                />
+              </div>
 
-<div className="mb-3">
-  <label className="form-label">Order Type</label>
-  <select
-    className="form-control"
-    value={orderType}
-    onChange={(e) => setOrderType(e.target.value)}
-  >
-    <option value="pickup">Pickup</option>
-    <option value="delivery">Delivery</option>
-  </select>
-</div>
+              <div className="mb-3">
+                <label className="form-label">Order Type</label>
+                <select
+                  className="form-control"
+                  value={orderType}
+                  onChange={(e) => setOrderType(e.target.value)}
+                >
+                  <option value="pickup">Pickup</option>
+                  <option value="delivery">Delivery</option>
+                </select>
+              </div>
 
-{orderType === 'delivery' && (
-  <div className="mb-3">
-    <label className="form-label">Delivery Address</label>
-    <textarea
-      className="form-control"
-      value={address}
-      onChange={(e) => setAddress(e.target.value)}
-    />
-  </div>
-)}
+              {orderType === 'delivery' && (
+                <div className="mb-3">
+                  <label className="form-label">Delivery Address</label>
+                  <textarea
+                    className="form-control"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                  />
+                </div>
+              )}
 
-<div className="mb-3">
-  <label className="form-label">Special Instructions</label>
-  <textarea
-    className="form-control"
-    value={notes}
-    onChange={(e) => setNotes(e.target.value)}
-  />
-</div>
+              <div className="mb-3">
+                <label className="form-label">Special Instructions</label>
+                <textarea
+                  className="form-control"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
 
               <div className="mb-3">
                 <label className="form-label">Card Number</label>
