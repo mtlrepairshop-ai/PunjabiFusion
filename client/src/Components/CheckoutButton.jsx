@@ -154,6 +154,15 @@ const CheckoutButton = ({ cartItems, disabled = false, onCheckoutStart, onChecko
       }
 
       console.log('Payment successful:', data.chargeId);
+
+// Send successful purchase to Google Analytics
+if (typeof window.gtag === 'function') {
+  window.gtag('event', 'purchase', {
+    transaction_id: String(data.chargeId),
+    value: Number(cartTotal),
+    currency: 'USD'
+  });
+}
       setShowForm(false);
       setPaymentSuccess(data);
     } catch (err) {
