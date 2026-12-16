@@ -97,7 +97,12 @@ const Cart = ({ cartItems, setCartItems }) => {
         <h5>Total: ${totalPrice}</h5>
         {cartItems.length > 0 && (
           // Pass complete cart objects unchanged, including cloverItemId.
-          <CheckoutButton cartItems={cartItems} />
+          <CheckoutButton
+  cartItems={cartItems}
+  onCheckoutComplete={() => {
+    window.location.href = "/thank-you.html";
+  }}
+/>
         )}
       </div>
     </div>
