@@ -40,7 +40,7 @@ app.post('/create-charge', async (req, res) => {
   const startTime = Date.now();
 
   try {
-    const { token, amount, description, email } = req.body;
+    const { token, amount, description, email, cartItems } = req.body;
 
     if (!token) {
       return res.status(400).json({ error: 'Payment token is required' });
