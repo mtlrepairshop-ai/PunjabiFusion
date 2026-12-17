@@ -74,6 +74,14 @@ app.post('/create-charge', async (req, res) => {
 
     const data = await response.json();
 
+console.log('CLOVER CHARGE RESPONSE:', {
+  id: data.id,
+  status: data.status,
+  amount: data.amount,
+  order: data.order,
+  orderId: data.order?.id
+});
+
     if (!response.ok) {
       const processingTime = Date.now() - startTime;
       console.error(`❌ Clover charge failed after ${processingTime}ms:`, data);
