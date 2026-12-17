@@ -105,6 +105,10 @@ const CheckoutButton = ({ cartItems, disabled = false, onCheckoutStart, onChecko
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!email.trim()) {
+  setError('Please enter your email address.');
+  return;
+}
     if (loading || !cloverInstance) return;
 
     setLoading(true);
