@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { loadCloverSDK, createCloverInstance } from '../cloverClient';
+import { loadCloverSDK, createCloverInstance, sandboxConfigurationError } from '../cloverClient';
 
 const BACKEND_URL = import.meta.env.VITE_API_BASE_URL || "/api";
 
@@ -40,6 +40,7 @@ const CheckoutButton = ({ cartItems, disabled = false, onCheckoutStart, onChecko
     : '0.00';
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
 
@@ -77,7 +78,7 @@ const CheckoutButton = ({ cartItems, disabled = false, onCheckoutStart, onChecko
       } catch (err) {
         console.error('Failed to initialize Clover:', err);
         if (!cancelled) {
-          setError('Failed to load payment form. Please refresh and try again.');
+          setError(sandboxConfigurationError() || 'Failed to load payment form. Please refresh and try again.');
         }
       }
     };
@@ -100,7 +101,6 @@ const CheckoutButton = ({ cartItems, disabled = false, onCheckoutStart, onChecko
     setError(null);
     setCardReady(false);
     setCloverInstance(null);
-    onCheckoutComplete?.();
   };
 
   const handleSubmit = async (e) => {
@@ -119,9 +119,6 @@ const CheckoutButton = ({ cartItems, disabled = false, onCheckoutStart, onChecko
         throw new Error('Failed to tokenize card. Please try again.');
       }
 
-      // Send the complete itemized cart to the backend as well as the payment
-      // amount. The current charge endpoint may ignore cartItems until its
-      // separate POS-order integration is implemented.
       const itemsForBackend = cartItems.map((item) => ({
         title: item.title,
         cloverItemId: item.cloverItemId || null,
@@ -138,7 +135,7 @@ const CheckoutButton = ({ cartItems, disabled = false, onCheckoutStart, onChecko
           token: result.token,
           amount: Number(cartTotal),
           description: `PF Grill Order - ${cartItems.length} item(s)`,
-          email: email || undefined,
+          email: email,
           customerName,
           phone,
           address,
@@ -226,7 +223,7 @@ if (typeof window.gtag === 'function') {
               <div className="mb-3">
                 <label className="form-label">Email (for receipt)</label>
                 <input
-                  type="email"
+                  type="email" required
                   className="form-control"
                   placeholder="your@email.com"
                   value={email}
